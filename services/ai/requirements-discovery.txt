@@ -1,0 +1,3 @@
+# Optional local semantic segmentation adapter.
+# Model weights are loaded only when SentenceTransformerEmbeddingProvider is explicitly created.
+sentence-transformers>=3.0.0

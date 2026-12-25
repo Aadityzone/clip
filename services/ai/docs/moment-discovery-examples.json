@@ -1,0 +1,256 @@
+{
+  "notice": "Synthetic contract examples only. These are not real detector outputs, human labels, or benchmark scores.",
+  "examples": [
+    {
+      "name": "funny conversation",
+      "response": {
+        "contract_version": "moment-discovery.v1",
+        "source_id": "example-funny-conversation",
+        "generator_version": "moment-discovery/0.2.0",
+        "semantic_provider": null,
+        "narrative_provider": null,
+        "timeline_warnings": [],
+        "evidence_availability": {
+          "semantic_segmentation": "lexical_fallback",
+          "transcript": "available",
+          "audio_analysis": "available",
+          "audio_event_model": "available",
+          "diarization": "available",
+          "visual_scene_analysis": "available",
+          "visual_understanding": "unavailable",
+          "timestamp_alignment": "unknown"
+        },
+        "candidates": [
+          {
+            "candidate_id": "example-humor-001",
+            "proposal_index": 0,
+            "source_id": "example-funny-conversation",
+            "start_sec": 44.2,
+            "end_sec": 77.5,
+            "candidate_type": "event_evidence",
+            "seed_reference_ids": ["audio-laughter-17"],
+            "event_categories": ["humor", "question_hook"],
+            "transcript_span_ids": ["speech-17", "speech-18", "speech-19"],
+            "speaker_ids": ["speaker-a", "speaker-b"],
+            "audio_evidence": [
+              {
+                "evidence_id": "audio-laughter-17",
+                "modality": "audio",
+                "category": "humor",
+                "detector": "example-audio-event-provider",
+                "detector_version": "example-v1",
+                "confidence": null,
+                "details": "Synthetic laughter evidence reference."
+              }
+            ],
+            "visual_evidence": [],
+            "narrative_evidence": [],
+            "discovery_confidence": null,
+            "context_requirements": {
+              "needs_prior_context": true,
+              "needs_following_context": true,
+              "standalone_likely": false,
+              "setup_span_ids": [],
+              "payoff_span_ids": [],
+              "boundary_warnings": []
+            },
+            "generator_version": "moment-discovery/0.2.0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "gaming achievement",
+      "response": {
+        "contract_version": "moment-discovery.v1",
+        "source_id": "example-gaming-achievement",
+        "generator_version": "moment-discovery/0.2.0",
+        "semantic_provider": null,
+        "narrative_provider": null,
+        "timeline_warnings": [],
+        "evidence_availability": {
+          "semantic_segmentation": "lexical_fallback",
+          "transcript": "available",
+          "audio_analysis": "available",
+          "audio_event_model": "available",
+          "diarization": "available",
+          "visual_scene_analysis": "available",
+          "visual_understanding": "available",
+          "timestamp_alignment": "unknown"
+        },
+        "candidates": [
+          {
+            "candidate_id": "example-game-001",
+            "proposal_index": 0,
+            "source_id": "example-gaming-achievement",
+            "start_sec": 612.0,
+            "end_sec": 646.0,
+            "candidate_type": "multi_evidence",
+            "seed_reference_ids": ["scene-32", "visual-observation-11-gaming_achievement"],
+            "event_categories": ["gaming_achievement", "strong_reaction", "visual_event"],
+            "transcript_span_ids": ["speech-205", "speech-206"],
+            "speaker_ids": ["streamer"],
+            "audio_evidence": [
+              {
+                "evidence_id": "audio-cheer-90",
+                "modality": "audio",
+                "category": "strong_reaction",
+                "detector": "example-audio-event-provider",
+                "detector_version": "example-v1",
+                "confidence": null,
+                "details": "Synthetic cheering evidence reference."
+              }
+            ],
+            "visual_evidence": [
+              {
+                "evidence_id": "visual-observation-11-gaming_achievement",
+                "modality": "visual",
+                "category": "gaming_achievement",
+                "detector": "example-visual-provider",
+                "detector_version": "example-v1",
+                "confidence": null,
+                "details": "Synthetic game UI achievement observation."
+              }
+            ],
+            "narrative_evidence": [],
+            "discovery_confidence": null,
+            "context_requirements": {
+              "needs_prior_context": true,
+              "needs_following_context": true,
+              "standalone_likely": false,
+              "setup_span_ids": [],
+              "payoff_span_ids": [],
+              "boundary_warnings": []
+            },
+            "generator_version": "moment-discovery/0.2.0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "story setup and payoff",
+      "response": {
+        "contract_version": "moment-discovery.v1",
+        "source_id": "example-story-setup-payoff",
+        "generator_version": "moment-discovery/0.2.0",
+        "semantic_provider": null,
+        "narrative_provider": "example-narrative-provider",
+        "timeline_warnings": [],
+        "evidence_availability": {
+          "semantic_segmentation": "lexical_fallback",
+          "transcript": "available",
+          "audio_analysis": "available",
+          "audio_event_model": "unknown",
+          "diarization": "partial",
+          "visual_scene_analysis": "available",
+          "visual_understanding": "unavailable",
+          "timestamp_alignment": "unknown"
+        },
+        "candidates": [
+          {
+            "candidate_id": "example-story-001",
+            "proposal_index": 0,
+            "source_id": "example-story-setup-payoff",
+            "start_sec": 120.0,
+            "end_sec": 238.4,
+            "candidate_type": "narrative_arc",
+            "seed_reference_ids": ["arc-4", "speech-40", "speech-41", "speech-77"],
+            "event_categories": ["emotional_story", "suspense_payoff"],
+            "transcript_span_ids": ["speech-40", "speech-41", "speech-42", "speech-77"],
+            "speaker_ids": [],
+            "audio_evidence": [],
+            "visual_evidence": [],
+            "narrative_evidence": [
+              {
+                "arc_id": "arc-4",
+                "category": "suspense_payoff",
+                "setup_span_ids": ["speech-40", "speech-41"],
+                "payoff_span_ids": ["speech-77"],
+                "provider": "example-narrative-provider",
+                "model": "example-long-context-model",
+                "confidence": null
+              }
+            ],
+            "discovery_confidence": null,
+            "context_requirements": {
+              "needs_prior_context": false,
+              "needs_following_context": false,
+              "standalone_likely": true,
+              "setup_span_ids": ["speech-40", "speech-41"],
+              "payoff_span_ids": ["speech-77"],
+              "boundary_warnings": ["context_exceeds_requested_max_duration"]
+            },
+            "generator_version": "moment-discovery/0.2.0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "multi-speaker reaction",
+      "response": {
+        "contract_version": "moment-discovery.v1",
+        "source_id": "example-multi-speaker-reaction",
+        "generator_version": "moment-discovery/0.2.0",
+        "semantic_provider": null,
+        "narrative_provider": null,
+        "timeline_warnings": [],
+        "evidence_availability": {
+          "semantic_segmentation": "lexical_fallback",
+          "transcript": "available",
+          "audio_analysis": "available",
+          "audio_event_model": "available",
+          "diarization": "available",
+          "visual_scene_analysis": "available",
+          "visual_understanding": "available",
+          "timestamp_alignment": "unknown"
+        },
+        "candidates": [
+          {
+            "candidate_id": "example-reaction-001",
+            "proposal_index": 1,
+            "source_id": "example-multi-speaker-reaction",
+            "start_sec": 302.5,
+            "end_sec": 334.8,
+            "candidate_type": "multi_evidence",
+            "seed_reference_ids": ["audio-laughter-11", "audio-shout-12"],
+            "event_categories": ["humor", "strong_reaction"],
+            "transcript_span_ids": ["speech-81", "speech-82", "speech-83"],
+            "speaker_ids": ["host", "guest-1", "guest-2"],
+            "audio_evidence": [
+              {
+                "evidence_id": "audio-laughter-11",
+                "modality": "audio",
+                "category": "humor",
+                "detector": "example-audio-event-provider",
+                "detector_version": "example-v1",
+                "confidence": null,
+                "details": "Synthetic laughter evidence reference."
+              },
+              {
+                "evidence_id": "audio-shout-12",
+                "modality": "audio",
+                "category": "strong_reaction",
+                "detector": "example-audio-event-provider",
+                "detector_version": "example-v1",
+                "confidence": null,
+                "details": "Synthetic overlapping reaction evidence reference."
+              }
+            ],
+            "visual_evidence": [],
+            "narrative_evidence": [],
+            "discovery_confidence": null,
+            "context_requirements": {
+              "needs_prior_context": true,
+              "needs_following_context": true,
+              "standalone_likely": false,
+              "setup_span_ids": [],
+              "payoff_span_ids": [],
+              "boundary_warnings": []
+            },
+            "generator_version": "moment-discovery/0.2.0"
+          }
+        ]
+      }
+    }
+  ]
+}
