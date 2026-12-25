@@ -25,6 +25,10 @@ from app.discovery.semantic import NarrativeArcProvider, TranscriptEmbeddingProv
 from app.media_intel.schema import MediaTimelineV1
 
 GENERATOR_VERSION = "moment-discovery/0.2.0"
+# Container metadata (MP4/MKV) can report duration slightly shorter than the final decoded
+# audio frame or AAC priming tail. Overflows within this tolerance are clamped and warned;
+# larger overflows are rejected as genuinely invalid timestamps.
+DURATION_ROUNDING_TOLERANCE_MS = 250
 TOKEN_RE = re.compile(r"[\w']+", re.UNICODE)
 CONTRAST_MARKERS = {"but", "however", "except", "instead", "although", "yet"}
 
@@ -331,6 +335,7 @@ def discover_candidates(
                 category=e.category,
                 detector=e.detector,
                 detector_version=e.detector_version,
+                signal_basis=e.signal_basis,
                 confidence=e.confidence,
                 details=e.details,
             )
@@ -344,6 +349,7 @@ def discover_candidates(
                 category=e.category,
                 detector=e.detector,
                 detector_version=e.detector_version,
+                signal_basis=e.signal_basis,
                 confidence=e.confidence,
                 details=e.details,
             )
@@ -439,6 +445,38 @@ def discover_candidates(
     )
 
 
+def _clamp_end_ms(
+    item_id: str,
+    start_ms: int,
+    end_ms: int,
+    duration_ms: int,
+    warnings: list[str],
+    *,
+    is_point: bool = False,
+) -> tuple[int, int] | None:
+    """Clamp minor container-rounding overflows within DURATION_ROUNDING_TOLERANCE_MS.
+
+    Returns (start_ms, end_ms) on success, None if clamping collapses a non-point interval,
+    or raises ValueError when the overflow exceeds tolerance (genuinely invalid timestamp).
+    """
+    if end_ms <= duration_ms:
+        return (start_ms, end_ms)
+
+    overflow_ms = end_ms - duration_ms
+    if overflow_ms > DURATION_ROUNDING_TOLERANCE_MS:
+        raise ValueError(
+            f"{item_id} exceeds source duration ({end_ms}ms > {duration_ms}ms; "
+            f"overflow {overflow_ms}ms exceeds {DURATION_ROUNDING_TOLERANCE_MS}ms tolerance)"
+        )
+
+    warnings.append(f"timestamp_clamped_rounding_overflow:{item_id}:{overflow_ms}ms")
+    if is_point:
+        return (duration_ms, duration_ms)
+    if start_ms >= duration_ms:
+        return None
+    return (start_ms, duration_ms)
+
+
 def discover_from_timeline(
     timeline: MediaTimelineV1,
     *,
@@ -449,19 +487,34 @@ def discover_from_timeline(
 ) -> DiscoveryResponse:
     """Adapt the shared media_timeline.v1 (milliseconds) into the local discovery contract."""
     seconds = 1_000.0
-    transcript = [
-        TranscriptSpan(
-            span_id=segment.segment_id,
-            start_sec=segment.start_ms / seconds,
-            end_sec=segment.end_ms / seconds,
-            text=segment.text,
-            speaker_id=segment.speaker_id,
-        )
-        for segment in timeline.transcript
-        if segment.text.strip() and segment.end_ms > segment.start_ms
-    ]
+    duration_ms = timeline.metadata.duration_ms
+    boundary_clamp_warnings: list[str] = []
 
-    audio_category: dict[str, EventCategory] = {
+    transcript: list[TranscriptSpan] = []
+    for segment in timeline.transcript:
+        if not segment.text.strip() or segment.end_ms <= segment.start_ms:
+            continue
+        clamped = _clamp_end_ms(
+            f"transcript:{segment.segment_id}",
+            segment.start_ms,
+            segment.end_ms,
+            duration_ms,
+            boundary_clamp_warnings,
+        )
+        if clamped is None:
+            continue
+        start_ms, end_ms = clamped
+        transcript.append(
+            TranscriptSpan(
+                span_id=segment.segment_id,
+                start_sec=start_ms / seconds,
+                end_sec=end_ms / seconds,
+                text=segment.text,
+                speaker_id=segment.speaker_id,
+            )
+        )
+
+    semantic_audio_category: dict[str, EventCategory] = {
         "laughter": "humor",
         "cheering": "strong_reaction",
         "applause": "strong_reaction",
@@ -487,38 +540,101 @@ def discover_from_timeline(
         )
     }
     for event in timeline.audio_events:
-        category = audio_category.get(event.kind)
-        if category and event.end_ms > event.start_ms:
-            evidence.append(
-                EvidenceSpan(
-                    evidence_id=event.event_id,
-                    modality="audio",
-                    category=category,
-                    start_sec=event.start_ms / seconds,
-                    end_sec=event.end_ms / seconds,
-                    detector=event.provider,
-                    detector_version="media_timeline.v1",
-                    confidence=event.confidence,
-                    speaker_ids=[],
+        if event.end_ms <= event.start_ms:
+            continue
+        is_ml_classified = event.signal_basis == "ml_classifier"
+        mapped_category: EventCategory | None = None
+        details: str | None = None
+
+        if event.kind == "loudness_spike":
+            if is_ml_classified:
+                mapped_category = "surprise"
+                details = "ml_classifier loudness_spike"
+            else:
+                # Preserve deterministic RMS / unspecified spikes without claiming surprise.
+                mapped_category = "audio_energy_spike"
+                details = (
+                    f"{event.signal_basis} loudness_spike "
+                    "(non-semantic energy event; not confirmed surprise)"
                 )
+        elif event.kind in semantic_audio_category:
+            if is_ml_classified:
+                mapped_category = semantic_audio_category[event.kind]
+                details = f"ml_classifier {event.kind}"
+            else:
+                # Do not promote non-ML signals to confirmed semantic reactions.
+                mapped_category = "audio_energy_spike"
+                details = (
+                    f"{event.signal_basis} {event.kind} "
+                    "(unverified signal basis; not ml_classifier)"
+                )
+
+        if mapped_category is None:
+            continue
+        clamped = _clamp_end_ms(
+            f"audio_event:{event.event_id}",
+            event.start_ms,
+            event.end_ms,
+            duration_ms,
+            boundary_clamp_warnings,
+        )
+        if clamped is None:
+            continue
+        start_ms, end_ms = clamped
+        evidence.append(
+            EvidenceSpan(
+                evidence_id=event.event_id,
+                modality="audio",
+                category=mapped_category,
+                start_sec=start_ms / seconds,
+                end_sec=end_ms / seconds,
+                detector=event.provider,
+                detector_version="media_timeline.v1",
+                signal_basis=event.signal_basis,
+                confidence=event.confidence,
+                speaker_ids=[],
+                details=details,
             )
+        )
 
     for scene in timeline.scene_boundaries:
-        if scene.end_ms > scene.start_ms:
-            evidence.append(
-                EvidenceSpan(
-                    evidence_id=f"scene-{scene.scene_index}",
-                    modality="visual",
-                    category="visual_event",
-                    start_sec=scene.start_ms / seconds,
-                    end_sec=scene.end_ms / seconds,
-                    detector=scene.detector,
-                    detector_version="media_timeline.v1",
-                    confidence=scene.transition_score,
-                )
+        if scene.end_ms <= scene.start_ms:
+            continue
+        clamped = _clamp_end_ms(
+            f"scene:{scene.scene_index}",
+            scene.start_ms,
+            scene.end_ms,
+            duration_ms,
+            boundary_clamp_warnings,
+        )
+        if clamped is None:
+            continue
+        start_ms, end_ms = clamped
+        evidence.append(
+            EvidenceSpan(
+                evidence_id=f"scene-{scene.scene_index}",
+                modality="visual",
+                category="visual_event",
+                start_sec=start_ms / seconds,
+                end_sec=end_ms / seconds,
+                detector=scene.detector,
+                detector_version="media_timeline.v1",
+                confidence=scene.transition_score,
             )
+        )
 
     for index, observation in enumerate(timeline.visual_observations):
+        clamped = _clamp_end_ms(
+            f"visual_observation:{index}",
+            observation.pts_ms,
+            observation.pts_ms,
+            duration_ms,
+            boundary_clamp_warnings,
+            is_point=True,
+        )
+        if clamped is None:
+            continue
+        obs_pts_ms, _ = clamped
         observation_categories = [
             category_lookup[tag] for tag in observation.tags if tag in category_lookup
         ]
@@ -530,8 +646,8 @@ def discover_from_timeline(
                     evidence_id=f"visual-observation-{index}-{category}",
                     modality="visual",
                     category=category,
-                    start_sec=observation.pts_ms / seconds,
-                    end_sec=observation.pts_ms / seconds,
+                    start_sec=obs_pts_ms / seconds,
+                    end_sec=obs_pts_ms / seconds,
                     detector=observation.provider,
                     detector_version="media_timeline.v1",
                     confidence=observation.confidence,
@@ -585,7 +701,7 @@ def discover_from_timeline(
         if timeline.reliability.av_start_skew_ms != 0 or timeline.reliability.warnings
         else "unknown"
     )
-    timeline_warnings = list(timeline.reliability.warnings)
+    timeline_warnings = [*timeline.reliability.warnings, *boundary_clamp_warnings]
     if timeline.reliability.av_start_skew_ms != 0:
         timeline_warnings.append(
             f"timestamp_av_start_skew_ms:{timeline.reliability.av_start_skew_ms}"

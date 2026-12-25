@@ -6,10 +6,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from app.discovery import discover_from_timeline
+from app.discovery.generator import DURATION_ROUNDING_TOLERANCE_MS
 from app.media_intel.pipeline import MediaIntelligencePipeline
-from app.media_intel.schema import MediaTimelineV1
+from app.media_intel.schema import MediaTimelineV1, ReliabilityReport
 
 
 def _build_video(path: Path, *, include_audio: bool) -> Path:
@@ -85,3 +85,221 @@ def test_discovery_reads_real_pipeline_json_and_keeps_unavailable_states_explici
     )
     assert no_audio.evidence_availability.audio_analysis == "unavailable"
     assert no_audio.candidates  # missing audio does not veto visual scene proposals
+
+
+def _minimal_timeline(
+    *,
+    duration_ms: int = 4_000,
+    audio_events: list[dict[str, object]] | None = None,
+    transcript: list[dict[str, object]] | None = None,
+    visual_observations: list[dict[str, object]] | None = None,
+) -> MediaTimelineV1:
+    return MediaTimelineV1(
+        project_id="compat-project",
+        source_id="compat-source",
+        created_at_iso="2026-12-25T00:00:00+00:00",
+        metadata={
+            "filename": "compat.mp4",
+            "size_bytes": 1024,
+            "duration_ms": duration_ms,
+            "has_video": True,
+            "has_audio": True,
+        },
+        transcript=transcript or [],  # type: ignore[arg-type]
+        audio_events=audio_events or [],  # type: ignore[arg-type]
+        scene_boundaries=[
+            {
+                "scene_index": 0,
+                "start_ms": 0,
+                "end_ms": duration_ms,
+                "source_pts_ms": 0,
+                "transition_score": 1.0,
+                "detector": "fixture-scene",
+            }
+        ],
+        visual_observations=visual_observations or [],  # type: ignore[arg-type]
+        reliability=ReliabilityReport(),
+        stages={
+            "audio_energy": {"stage": "audio_energy", "status": "completed", "provider": "rms"},
+            "scenes": {"stage": "scenes", "status": "completed", "provider": "fixture-scene"},
+        },
+    )
+
+
+def test_duration_rounding_overflow_within_tolerance_is_clamped_and_warned() -> None:
+    tl = _minimal_timeline(
+        duration_ms=4_000,
+        audio_events=[
+            {
+                "event_id": "spike_tail",
+                "kind": "loudness_spike",
+                "start_ms": 2_000,
+                "end_ms": 4_000 + DURATION_ROUNDING_TOLERANCE_MS,
+                "source_pts_ms": 2_000,
+                "confidence": 0.72,
+                "provider": "ffmpeg_pcm_rms_v1",
+                "signal_basis": "energy_rms",
+            }
+        ],
+    )
+    res = discover_from_timeline(tl, min_clip_sec=1, max_clip_sec=10)
+    expected_warn = f"timestamp_clamped_rounding_overflow:audio_event:spike_tail:{DURATION_ROUNDING_TOLERANCE_MS}ms"
+    assert expected_warn in res.timeline_warnings
+    cand = next(
+        c for c in res.candidates if "spike_tail" in {e.evidence_id for e in c.audio_evidence}
+    )
+    assert cand.end_sec <= 4.0
+    assert expected_warn in cand.context_requirements.boundary_warnings
+
+
+def test_duration_overflow_exceeding_tolerance_is_rejected() -> None:
+    tl_audio = _minimal_timeline(
+        duration_ms=4_000,
+        audio_events=[
+            {
+                "event_id": "spike_invalid",
+                "kind": "loudness_spike",
+                "start_ms": 2_000,
+                "end_ms": 4_000 + DURATION_ROUNDING_TOLERANCE_MS + 1,
+                "source_pts_ms": 2_000,
+                "confidence": 0.72,
+                "provider": "ffmpeg_pcm_rms_v1",
+                "signal_basis": "energy_rms",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="exceeds .* tolerance"):
+        discover_from_timeline(tl_audio, min_clip_sec=1, max_clip_sec=10)
+
+    tl_transcript = _minimal_timeline(
+        duration_ms=4_000,
+        transcript=[
+            {
+                "segment_id": "seg_bad",
+                "start_ms": 1_000,
+                "end_ms": 6_000,
+                "source_pts_ms": 1_000,
+                "text": "Past end of video.",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="transcript:seg_bad"):
+        discover_from_timeline(tl_transcript, min_clip_sec=1, max_clip_sec=10)
+
+    tl_visual = _minimal_timeline(
+        duration_ms=4_000,
+        visual_observations=[
+            {
+                "pts_ms": 5_500,
+                "source_pts_ms": 5_500,
+                "summary": "Out of range frame",
+                "provider": "vlm",
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="visual_observation:0"):
+        discover_from_timeline(tl_visual, min_clip_sec=1, max_clip_sec=10)
+
+
+def test_interval_starting_at_or_after_duration_within_tolerance_is_dropped() -> None:
+    tl = _minimal_timeline(
+        duration_ms=4_000,
+        audio_events=[
+            {
+                "event_id": "spike_after_end",
+                "kind": "loudness_spike",
+                "start_ms": 4_010,
+                "end_ms": 4_080,
+                "source_pts_ms": 4_010,
+                "confidence": 0.72,
+                "provider": "ffmpeg_pcm_rms_v1",
+                "signal_basis": "energy_rms",
+            }
+        ],
+    )
+    res = discover_from_timeline(tl, min_clip_sec=1, max_clip_sec=10)
+    assert "timestamp_clamped_rounding_overflow:audio_event:spike_after_end:80ms" in res.timeline_warnings
+    assert all(
+        "spike_after_end" not in {e.evidence_id for e in c.audio_evidence}
+        for c in res.candidates
+    )
+
+
+def test_rms_and_ml_audio_evidence_semantics_are_preserved_and_distinguished() -> None:
+    tl = _minimal_timeline(
+        duration_ms=10_000,
+        audio_events=[
+            {
+                "event_id": "rms_spike",
+                "kind": "loudness_spike",
+                "start_ms": 1_000,
+                "end_ms": 2_000,
+                "source_pts_ms": 1_000,
+                "confidence": 0.72,
+                "provider": "ffmpeg_pcm_rms_v1",
+                "signal_basis": "energy_rms",
+            },
+            {
+                "event_id": "unspec_spike",
+                "kind": "loudness_spike",
+                "start_ms": 3_000,
+                "end_ms": 4_000,
+                "source_pts_ms": 3_000,
+                "confidence": 0.5,
+                "provider": "legacy_audio",
+                "signal_basis": "unspecified",
+            },
+            {
+                "event_id": "ml_spike",
+                "kind": "loudness_spike",
+                "start_ms": 5_000,
+                "end_ms": 6_000,
+                "source_pts_ms": 5_000,
+                "confidence": 0.85,
+                "provider": "ast_classifier",
+                "signal_basis": "ml_classifier",
+            },
+            {
+                "event_id": "rms_laugh_unverified",
+                "kind": "laughter",
+                "start_ms": 6_500,
+                "end_ms": 7_500,
+                "source_pts_ms": 6_500,
+                "confidence": 0.4,
+                "provider": "heuristic",
+                "signal_basis": "energy_rms",
+            },
+            {
+                "event_id": "ml_laugh",
+                "kind": "laughter",
+                "start_ms": 8_000,
+                "end_ms": 9_000,
+                "source_pts_ms": 8_000,
+                "confidence": 0.9,
+                "provider": "ast_classifier",
+                "signal_basis": "ml_classifier",
+            },
+        ],
+    )
+    res = discover_from_timeline(tl, min_clip_sec=1, max_clip_sec=12)
+    by_id = {
+        e.evidence_id: e
+        for c in res.candidates
+        for e in c.audio_evidence
+    }
+
+    assert by_id["rms_spike"].category == "audio_energy_spike"
+    assert by_id["rms_spike"].signal_basis == "energy_rms"
+    assert "not confirmed surprise" in (by_id["rms_spike"].details or "")
+
+    assert by_id["unspec_spike"].category == "audio_energy_spike"
+    assert by_id["unspec_spike"].signal_basis == "unspecified"
+
+    assert by_id["ml_spike"].category == "surprise"
+    assert by_id["ml_spike"].signal_basis == "ml_classifier"
+
+    assert by_id["rms_laugh_unverified"].category == "audio_energy_spike"
+    assert by_id["rms_laugh_unverified"].signal_basis == "energy_rms"
+
+    assert by_id["ml_laugh"].category == "humor"
+    assert by_id["ml_laugh"].signal_basis == "ml_classifier"

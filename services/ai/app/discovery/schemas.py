@@ -15,6 +15,7 @@ EventCategory = Literal[
     "gaming_achievement",
     "gaming_failure",
     "suspense_payoff",
+    "audio_energy_spike",
     "visual_event",
     "question_hook",
     "contrast",
@@ -58,6 +59,7 @@ class EvidenceSpan(BaseModel):
     end_sec: float = Field(ge=0)
     detector: str = Field(min_length=1)
     detector_version: str = Field(min_length=1)
+    signal_basis: str | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
     speaker_ids: list[str] = Field(default_factory=list)
     details: str | None = None
@@ -155,6 +157,7 @@ class CandidateEvidence(BaseModel):
     category: EventCategory
     detector: str
     detector_version: str
+    signal_basis: str | None = None
     confidence: float | None = None
     details: str | None = None
 
