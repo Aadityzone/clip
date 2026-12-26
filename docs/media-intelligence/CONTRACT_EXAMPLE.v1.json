@@ -1,0 +1,283 @@
+{
+  "schema_version": "media_timeline.v1",
+  "project_id": "proj_example",
+  "source_id": "src_example",
+  "creator_id": "creator_example",
+  "created_at_iso": "2026-12-25T13:50:52.719766+00:00",
+  "metadata": {
+    "filename": "contract_example.mp4",
+    "size_bytes": 18107,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "duration_ms": 4000,
+    "reference_start_ms": 0,
+    "has_video": true,
+    "has_audio": true,
+    "video": {
+      "codec": "h264",
+      "width": 320,
+      "height": 240,
+      "nominal_fps": 24.0,
+      "avg_fps": 24.0,
+      "is_vfr": false,
+      "start_time_ms": 0,
+      "duration_ms": 4000,
+      "pix_fmt": "yuv420p",
+      "rotation_deg": 0,
+      "frame_count": 96
+    },
+    "audio": {
+      "codec": "aac",
+      "sample_rate_hz": 16000,
+      "channels": 1,
+      "channel_layout": "mono",
+      "bit_rate_bps": 23037,
+      "start_time_ms": 0,
+      "duration_ms": 4000
+    }
+  },
+  "transcript": [],
+  "speakers": [],
+  "audio_summary": {
+    "sample_rate_hz": 16000,
+    "window_ms": 500,
+    "mean_dbfs": -58.54,
+    "noise_floor_dbfs": -96.0,
+    "max_peak_dbfs": -18.03,
+    "silence_ratio": 0.5,
+    "active_ratio": 0.5
+  },
+  "audio_energy": [
+    {
+      "start_ms": 0,
+      "end_ms": 500,
+      "source_pts_ms": 0,
+      "rms_dbfs": -96.0,
+      "peak_dbfs": -96.0
+    },
+    {
+      "start_ms": 500,
+      "end_ms": 1000,
+      "source_pts_ms": 500,
+      "rms_dbfs": -96.0,
+      "peak_dbfs": -96.0
+    },
+    {
+      "start_ms": 1000,
+      "end_ms": 1500,
+      "source_pts_ms": 1000,
+      "rms_dbfs": -96.0,
+      "peak_dbfs": -96.0
+    },
+    {
+      "start_ms": 1500,
+      "end_ms": 2000,
+      "source_pts_ms": 1500,
+      "rms_dbfs": -96.0,
+      "peak_dbfs": -78.27
+    },
+    {
+      "start_ms": 2000,
+      "end_ms": 2500,
+      "source_pts_ms": 2000,
+      "rms_dbfs": -21.08,
+      "peak_dbfs": -18.05
+    },
+    {
+      "start_ms": 2500,
+      "end_ms": 3000,
+      "source_pts_ms": 2500,
+      "rms_dbfs": -21.08,
+      "peak_dbfs": -18.05
+    },
+    {
+      "start_ms": 3000,
+      "end_ms": 3500,
+      "source_pts_ms": 3000,
+      "rms_dbfs": -21.08,
+      "peak_dbfs": -18.05
+    },
+    {
+      "start_ms": 3500,
+      "end_ms": 4000,
+      "source_pts_ms": 3500,
+      "rms_dbfs": -21.08,
+      "peak_dbfs": -18.03
+    }
+  ],
+  "audio_events": [
+    {
+      "event_id": "silence_0001",
+      "kind": "silence",
+      "start_ms": 0,
+      "end_ms": 2000,
+      "source_pts_ms": 0,
+      "confidence": 0.85,
+      "intensity_dbfs": -96.0,
+      "provider": "ffmpeg_pcm_rms_v1",
+      "signal_basis": "energy_rms"
+    },
+    {
+      "event_id": "loudness_spike_0001",
+      "kind": "loudness_spike",
+      "start_ms": 2000,
+      "end_ms": 4000,
+      "source_pts_ms": 2000,
+      "confidence": 0.72,
+      "intensity_dbfs": -21.08,
+      "provider": "ffmpeg_pcm_rms_v1",
+      "signal_basis": "energy_rms"
+    },
+    {
+      "event_id": "speech_activity_0001",
+      "kind": "speech_activity",
+      "start_ms": 2000,
+      "end_ms": 4000,
+      "source_pts_ms": 2000,
+      "confidence": 0.85,
+      "intensity_dbfs": -21.08,
+      "provider": "ffmpeg_pcm_rms_v1",
+      "signal_basis": "energy_rms"
+    }
+  ],
+  "scene_boundaries": [
+    {
+      "scene_index": 0,
+      "start_ms": 0,
+      "end_ms": 2000,
+      "source_pts_ms": 0,
+      "transition_score": 1.0,
+      "detector": "ffmpeg_scene_gt_0.30"
+    },
+    {
+      "scene_index": 1,
+      "start_ms": 2000,
+      "end_ms": 4000,
+      "source_pts_ms": 2000,
+      "transition_score": 0.96,
+      "detector": "ffmpeg_scene_gt_0.30"
+    }
+  ],
+  "sampled_frames": [
+    {
+      "sample_index": 0,
+      "pts_ms": 200,
+      "source_pts_ms": 200,
+      "reason": "scene_boundary",
+      "scene_index": 0
+    },
+    {
+      "sample_index": 1,
+      "pts_ms": 1000,
+      "source_pts_ms": 1000,
+      "reason": "uniform_fallback",
+      "scene_index": null
+    },
+    {
+      "sample_index": 2,
+      "pts_ms": 2200,
+      "source_pts_ms": 2200,
+      "reason": "scene_boundary",
+      "scene_index": 1
+    },
+    {
+      "sample_index": 3,
+      "pts_ms": 3000,
+      "source_pts_ms": 3000,
+      "reason": "audio_spike",
+      "scene_index": null
+    }
+  ],
+  "visual_observations": [],
+  "reliability": {
+    "av_start_skew_ms": 0,
+    "is_vfr": false,
+    "has_missing_audio": false,
+    "has_missing_transcript": true,
+    "has_missing_diarization": true,
+    "has_missing_visual_observations": true,
+    "warnings": [
+      "asr_unavailable",
+      "diarization_unavailable",
+      "visual_unavailable"
+    ]
+  },
+  "stages": {
+    "metadata": {
+      "stage": "metadata",
+      "status": "completed",
+      "provider": "ffprobe",
+      "model": null,
+      "version": null,
+      "duration_ms": 76,
+      "warning": null,
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "audio_energy": {
+      "stage": "audio_energy",
+      "status": "completed",
+      "provider": "ffmpeg_pcm_rms_v1",
+      "model": null,
+      "version": null,
+      "duration_ms": 75,
+      "warning": null,
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "asr": {
+      "stage": "asr",
+      "status": "unavailable",
+      "provider": "none",
+      "model": null,
+      "version": null,
+      "duration_ms": 0,
+      "warning": "No ASR provider configured; transcript intentionally empty.",
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "diarization": {
+      "stage": "diarization",
+      "status": "unavailable",
+      "provider": "none",
+      "model": null,
+      "version": null,
+      "duration_ms": 0,
+      "warning": "No diarization provider configured; speakers intentionally empty.",
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "audio_events_ml": {
+      "stage": "audio_events_ml",
+      "status": "unavailable",
+      "provider": "none",
+      "model": null,
+      "version": null,
+      "duration_ms": 0,
+      "warning": "No semantic audio event model configured (RMS energy still active).",
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "scenes": {
+      "stage": "scenes",
+      "status": "completed",
+      "provider": "ffmpeg_scene_gt_0.30",
+      "model": null,
+      "version": null,
+      "duration_ms": 76,
+      "warning": null,
+      "error": null,
+      "estimated_cost_usd": null
+    },
+    "visual": {
+      "stage": "visual",
+      "status": "unavailable",
+      "provider": "none",
+      "model": null,
+      "version": null,
+      "duration_ms": 0,
+      "warning": "No visual understanding provider configured; observations empty.",
+      "error": null,
+      "estimated_cost_usd": null
+    }
+  }
+}
