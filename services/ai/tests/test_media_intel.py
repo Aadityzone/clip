@@ -184,3 +184,169 @@ def test_media_intel_api_endpoints() -> None:
     )
     # Fail-closed when MEDIA_STAGING_DIR is not configured
     assert missing.status_code == 503
+
+
+@pytest.mark.skipif(not _has_ffmpeg(), reason="FFmpeg/FFprobe required")
+def test_scene_timestamps_zero_offset_mp4(tmp_path: Path) -> None:
+    video = _build_fixture_video(tmp_path / "zero_offset.mp4")
+    result = MediaIntelligencePipeline().analyze_file(
+        video,
+        project_id="p-reg",
+        source_id="zero-mp4",
+        config=AnalysisConfig(scene_threshold=0.30, max_visual_samples=8),
+    )
+    assert result.metadata.reference_start_ms == 0
+    assert [s.scene_index for s in result.scene_boundaries] == [0, 1, 2]
+    assert result.scene_boundaries[0].start_ms == 0
+    assert result.scene_boundaries[0].source_pts_ms == 0
+    assert 1800 <= result.scene_boundaries[1].start_ms <= 2200
+    assert result.scene_boundaries[1].source_pts_ms == result.scene_boundaries[1].start_ms
+    assert 3800 <= result.scene_boundaries[2].start_ms <= 4200
+    assert result.scene_boundaries[-1].end_ms == result.metadata.duration_ms
+
+
+@pytest.mark.skipif(not _has_ffmpeg(), reason="FFmpeg/FFprobe required")
+def test_scene_timestamps_nonzero_offset_mpegts(tmp_path: Path) -> None:
+    base = _build_fixture_video(tmp_path / "base_for_ts.mp4")
+    ts_path = tmp_path / "offset.ts"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-i",
+            str(base),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-output_ts_offset",
+            "10.5",
+            str(ts_path),
+        ],
+        check=True,
+    )
+    result = MediaIntelligencePipeline().analyze_file(
+        ts_path,
+        project_id="p-reg",
+        source_id="offset-ts",
+        config=AnalysisConfig(scene_threshold=0.30, max_visual_samples=8),
+    )
+    assert result.metadata.reference_start_ms > 10_000
+    assert result.metadata.video is not None
+    scenes = result.scene_boundaries
+    assert len(scenes) == 3
+    assert [s.scene_index for s in scenes] == [0, 1, 2]
+    # Strictly ordered and within [0, duration_ms]
+    assert all(0 <= s.start_ms <= s.end_ms <= result.metadata.duration_ms for s in scenes)
+    assert all(scenes[i].start_ms < scenes[i + 1].start_ms for i in range(len(scenes) - 1))
+    # True container source_pts_ms matches normalized start_ms + reference_start_ms
+    for s in scenes:
+        assert abs(s.source_pts_ms - (s.start_ms + result.metadata.reference_start_ms)) <= 2
+    assert 1800 <= scenes[1].start_ms <= 2300
+    assert 3800 <= scenes[2].start_ms <= 4300
+
+
+@pytest.mark.skipif(not _has_ffmpeg(), reason="FFmpeg/FFprobe required")
+def test_scene_timestamps_vfr_mp4(tmp_path: Path) -> None:
+    vfr = tmp_path / "vfr_scenes.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=#111111:s=320x240:r=15:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=#e85d2a:s=320x240:r=30:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "aevalsrc=0:s=16000:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=16000:duration=2",
+            "-filter_complex",
+            "[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a][3:a]concat=n=2:v=0:a=1[a]",
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-fps_mode",
+            "vfr",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(vfr),
+        ],
+        check=True,
+    )
+    result = MediaIntelligencePipeline().analyze_file(
+        vfr,
+        project_id="p-reg",
+        source_id="vfr-mp4",
+        config=AnalysisConfig(scene_threshold=0.30, max_visual_samples=8),
+    )
+    assert result.metadata.video is not None
+    assert result.metadata.video.is_vfr is True
+    assert "vfr_detected" in result.reliability.warnings
+    assert len(result.scene_boundaries) == 2
+    assert 1800 <= result.scene_boundaries[1].start_ms <= 2200
+    assert result.scene_boundaries[-1].end_ms == result.metadata.duration_ms
+
+
+@pytest.mark.skipif(not _has_ffmpeg(), reason="FFmpeg/FFprobe required")
+def test_scene_timestamps_near_media_boundaries_are_clamped_and_filtered(
+    tmp_path: Path,
+) -> None:
+    """Short 0.3s trailing flash near EOF must not create out-of-bounds or duplicate cuts."""
+    boundary_vid = tmp_path / "boundary.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=#111111:s=320x240:r=24:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=#ffffff:s=320x240:r=24:d=0.3",
+            "-filter_complex",
+            "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(boundary_vid),
+        ],
+        check=True,
+    )
+    result = MediaIntelligencePipeline().analyze_file(
+        boundary_vid,
+        project_id="p-reg",
+        source_id="boundary-mp4",
+        config=AnalysisConfig(scene_threshold=0.30, max_visual_samples=8),
+    )
+    scenes = result.scene_boundaries
+    assert scenes[0].scene_index == 0
+    assert all(0 <= s.start_ms <= s.end_ms <= result.metadata.duration_ms for s in scenes)
+    assert scenes[-1].end_ms == result.metadata.duration_ms
+    assert [s.scene_index for s in scenes] == list(range(len(scenes)))

@@ -28,8 +28,10 @@ source_pts_ms      = start_ms + reference_start_ms
 ```
 
 - **Cross-modal alignment (Groups 2 & 3):** Always compare `start_ms` / `end_ms` (zero-based normalized clock).
-- **Container seeking / rendering (Group 4):** Always use `source_pts_ms` when invoking FFmpeg `-ss` against the raw source file.
+- **FFmpeg output seeking (Group 4 — `ffmpeg -i <source> -ss X -t D`):** Pass **normalized `start_ms / 1000.0`**, *not* raw container `source_pts_ms`. FFmpeg output seeking after `-i` is relative to the zero-based demuxed stream timeline. Passing raw `source_pts_ms` on non-zero-offset MPEG-TS sources seeks past EOF and yields an empty clip.
+- **Raw container PTS (`source_pts_ms`):** Preserved for provenance, diagnostics, and demuxer-level inspection. Scene detection (`scenes.py`) runs FFmpeg with `-copyts` so `source_pts_ms` stays exact across MP4, MKV, and MPEG-TS (even when audio and video `start_time` differ).
 - **VFR warning:** When `metadata.video.is_vfr == true` (`"vfr_detected"` in `reliability.warnings`), use PTS-accurate seeking or normalize to CFR before frame-locked overlays.
+- **Container quirk (MKV non-zero offset):** FFprobe may report `format.duration` as the ending timestamp (e.g., `14.5s` for a `4s` clip starting at `10.5s`) when an MKV has a non-zero `start_time`. Verify container duration handling before trusting `duration_ms` on offset MKV files.
 
 ## 4. Partial-Data Handling Rules
 
