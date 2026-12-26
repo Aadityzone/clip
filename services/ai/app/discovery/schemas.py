@@ -30,6 +30,9 @@ CandidateType = Literal[
     "multi_evidence",
 ]
 EvidenceModality = Literal["audio", "visual"]
+# Container timestamp rounding tolerance for source-relative interval ends.
+# Minor overflows up to 100 ms are clamped to the source duration; larger ones fail validation.
+DURATION_ROUNDING_TOLERANCE_SEC = 0.1
 
 
 class TranscriptSpan(BaseModel):
@@ -112,14 +115,32 @@ class DiscoveryRequest(BaseModel):
             raise ValueError("max_clip_sec must be greater than or equal to min_clip_sec")
         for transcript_span in self.transcript_spans:
             if transcript_span.end_sec > self.duration_sec:
-                raise ValueError(
-                    f"transcript span {transcript_span.span_id} exceeds source duration"
-                )
+                overflow_sec = transcript_span.end_sec - self.duration_sec
+                if overflow_sec > DURATION_ROUNDING_TOLERANCE_SEC:
+                    raise ValueError(
+                        f"transcript span {transcript_span.span_id} exceeds source duration "
+                        f"by {overflow_sec:.3f}s; exceeds rounding tolerance"
+                    )
+                if transcript_span.start_sec >= self.duration_sec:
+                    raise ValueError(
+                        f"transcript span {transcript_span.span_id} starts at or after "
+                        "source duration and cannot be clamped to a positive interval"
+                    )
+                transcript_span.end_sec = self.duration_sec
         for evidence_span in self.evidence_spans:
             if evidence_span.end_sec > self.duration_sec:
-                raise ValueError(
-                    f"evidence span {evidence_span.evidence_id} exceeds source duration"
-                )
+                overflow_sec = evidence_span.end_sec - self.duration_sec
+                if overflow_sec > DURATION_ROUNDING_TOLERANCE_SEC:
+                    raise ValueError(
+                        f"evidence span {evidence_span.evidence_id} exceeds source duration "
+                        f"by {overflow_sec:.3f}s; exceeds rounding tolerance"
+                    )
+                if evidence_span.start_sec >= self.duration_sec:
+                    raise ValueError(
+                        f"evidence span {evidence_span.evidence_id} starts at or after "
+                        "source duration and cannot be clamped to a positive interval"
+                    )
+                evidence_span.end_sec = self.duration_sec
         known_spans = {span.span_id for span in self.transcript_spans}
         for arc in self.narrative_arcs:
             missing = (set(arc.setup_span_ids) | set(arc.payoff_span_ids)) - known_spans

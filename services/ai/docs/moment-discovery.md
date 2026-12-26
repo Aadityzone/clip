@@ -70,7 +70,7 @@ Input: source ID and duration; transcript spans with stable IDs, source-relative
 
 Output: source ID; candidate ID; source-relative start/end seconds; candidate type; event categories; transcript span IDs; speaker IDs; attached audio/visual evidence IDs and their supplied confidence; nullable discovery confidence; context requirements; and generator version. Candidate intervals are half-open in the conceptual contract (`start_sec <= t < end_sec`) and values are seconds from source start. Candidate IDs are deterministic for the same source, interval, and generator version.
 
-Errors are raised for malformed source duration or invalid time spans. Empty evidence/transcript is a valid empty result. The service API should later wrap this library in the agreed job envelope rather than turn a long discovery call into a synchronous request.
+Errors are raised for malformed source duration or invalid time spans. Source-relative interval ends up to 100 ms past duration are clamped to duration to absorb small container timestamp rounding; larger overruns are rejected. An interval that starts at or past duration is rejected by the direct request validator or dropped by the timeline adapter if its end only has a minor overflow, because clamping would collapse it. RMS loudness spikes remain `audio_energy_spike` evidence and are not promoted to semantic `surprise`; `signal_basis` is preserved. For mapped audio event kinds, only events with `signal_basis=ml_classifier` receive the event-kind semantic category. Empty evidence/transcript is a valid empty result. The service API should later wrap this library in the agreed job envelope rather than turn a long discovery call into a synchronous request.
 
 ## Evaluation plan
 

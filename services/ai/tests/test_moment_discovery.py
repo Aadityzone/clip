@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from app.discovery import DiscoveryRequest, discover_candidates, discover_from_timeline
 from app.discovery.evaluation import evaluate_source
 from app.discovery.schemas import NarrativeArc
@@ -155,6 +157,54 @@ def test_distinct_nearby_evidence_events_are_not_suppressed() -> None:
     assert first.start_sec != second.start_sec
 
 
+def test_candidate_id_is_repeatable_and_independent_of_unrelated_seed_order() -> None:
+    target_event = {
+        "evidence_id": "target-event",
+        "modality": "audio",
+        "category": "strong_reaction",
+        "start_sec": 10,
+        "end_sec": 11,
+        "detector": "fixture-audio",
+        "detector_version": "1",
+        "signal_basis": "ml_classifier",
+    }
+    unrelated_event = {
+        "evidence_id": "unrelated-event",
+        "modality": "audio",
+        "category": "humor",
+        "start_sec": 80,
+        "end_sec": 81,
+        "detector": "fixture-audio",
+        "detector_version": "1",
+        "signal_basis": "ml_classifier",
+    }
+
+    def target_candidate(events: list[dict[str, object]]):
+        response = discover_candidates(
+            DiscoveryRequest(
+                source_id="stable-id-source",
+                duration_sec=100,
+                evidence_spans=events,
+                min_clip_sec=1,
+                max_clip_sec=10,
+            )
+        )
+        return next(
+            candidate
+            for candidate in response.candidates
+            if candidate.seed_reference_ids == ["target-event"]
+        )
+
+    first_run = target_candidate([target_event])
+    repeated_run = target_candidate([target_event])
+    reordered_with_unrelated = target_candidate([unrelated_event, target_event])
+
+    assert first_run.candidate_id == repeated_run.candidate_id
+    assert first_run.candidate_id == reordered_with_unrelated.candidate_id
+    assert first_run.proposal_index == 0
+    assert reordered_with_unrelated.proposal_index == 1
+
+
 def test_candidate_times_stay_inside_source_and_output_is_chronological() -> None:
     response = discover_candidates(
         DiscoveryRequest(
@@ -182,6 +232,48 @@ def test_timeline_spans_past_source_duration_are_rejected() -> None:
         assert "exceeds source duration" in str(exc)
     else:
         raise AssertionError("invalid source-relative interval was accepted")
+
+
+@pytest.mark.parametrize("overflow_sec", [0.01, 0.1])
+def test_discovery_request_clamps_minor_evidence_end_overflow(overflow_sec: float) -> None:
+    request = DiscoveryRequest(
+        source_id="rounded-evidence",
+        duration_sec=4,
+        evidence_spans=[
+            {
+                "evidence_id": f"rms-{overflow_sec}",
+                "modality": "audio",
+                "category": "audio_energy_spike",
+                "start_sec": 3.5,
+                "end_sec": 4 + overflow_sec,
+                "detector": "rms",
+                "detector_version": "1",
+                "signal_basis": "energy_rms",
+            }
+        ],
+    )
+
+    assert request.evidence_spans[0].end_sec == 4
+
+
+def test_discovery_request_rejects_evidence_beyond_rounding_tolerance() -> None:
+    with pytest.raises(ValueError, match="exceeds rounding tolerance"):
+        DiscoveryRequest(
+            source_id="invalid-evidence",
+            duration_sec=4,
+            evidence_spans=[
+                {
+                    "evidence_id": "rms-out-of-range",
+                    "modality": "audio",
+                    "category": "audio_energy_spike",
+                    "start_sec": 3.5,
+                    "end_sec": 4.101,
+                    "detector": "rms",
+                    "detector_version": "1",
+                    "signal_basis": "energy_rms",
+                }
+            ],
+        )
 
 
 def test_shared_media_timeline_adapter_converts_milliseconds_and_evidence() -> None:

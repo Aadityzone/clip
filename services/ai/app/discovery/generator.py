@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.discovery.schemas import (
+    DURATION_ROUNDING_TOLERANCE_SEC,
     CandidateEvidence,
     CandidateType,
     ContextRequirements,
@@ -25,10 +26,10 @@ from app.discovery.semantic import NarrativeArcProvider, TranscriptEmbeddingProv
 from app.media_intel.schema import MediaTimelineV1
 
 GENERATOR_VERSION = "moment-discovery/0.2.0"
-# Container metadata (MP4/MKV) can report duration slightly shorter than the final decoded
-# audio frame or AAC priming tail. Overflows within this tolerance are clamped and warned;
-# larger overflows are rejected as genuinely invalid timestamps.
-DURATION_ROUNDING_TOLERANCE_MS = 250
+# Container duration rounding can put a final media timestamp a few frames past metadata.
+# Allow at most 100 ms (10–100 ms is the expected rounding range); clamp and warn only
+# this small end overflow. Larger values are rejected as genuinely invalid timestamps.
+DURATION_ROUNDING_TOLERANCE_MS = round(DURATION_ROUNDING_TOLERANCE_SEC * 1_000)
 TOKEN_RE = re.compile(r"[\w']+", re.UNICODE)
 CONTRAST_MARKERS = {"but", "however", "except", "instead", "although", "yet"}
 
@@ -555,7 +556,7 @@ def discover_from_timeline(
                 mapped_category = "audio_energy_spike"
                 details = (
                     f"{event.signal_basis} loudness_spike "
-                    "(non-semantic energy event; not confirmed surprise)"
+                    "(non-ML audio signal; not confirmed surprise)"
                 )
         elif event.kind in semantic_audio_category:
             if is_ml_classified:
@@ -566,7 +567,7 @@ def discover_from_timeline(
                 mapped_category = "audio_energy_spike"
                 details = (
                     f"{event.signal_basis} {event.kind} "
-                    "(unverified signal basis; not ml_classifier)"
+                    "(not ml_classifier; not confirmed semantic event)"
                 )
 
         if mapped_category is None:

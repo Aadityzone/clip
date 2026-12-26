@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 from app.discovery import discover_from_timeline
 from app.discovery.generator import DURATION_ROUNDING_TOLERANCE_MS
 from app.media_intel.pipeline import MediaIntelligencePipeline
@@ -126,7 +127,10 @@ def _minimal_timeline(
     )
 
 
-def test_duration_rounding_overflow_within_tolerance_is_clamped_and_warned() -> None:
+@pytest.mark.parametrize("overflow_ms", [10, 100])
+def test_duration_rounding_overflow_within_tolerance_is_clamped_and_warned(
+    overflow_ms: int,
+) -> None:
     tl = _minimal_timeline(
         duration_ms=4_000,
         audio_events=[
@@ -134,7 +138,7 @@ def test_duration_rounding_overflow_within_tolerance_is_clamped_and_warned() -> 
                 "event_id": "spike_tail",
                 "kind": "loudness_spike",
                 "start_ms": 2_000,
-                "end_ms": 4_000 + DURATION_ROUNDING_TOLERANCE_MS,
+                "end_ms": 4_000 + overflow_ms,
                 "source_pts_ms": 2_000,
                 "confidence": 0.72,
                 "provider": "ffmpeg_pcm_rms_v1",
@@ -143,7 +147,7 @@ def test_duration_rounding_overflow_within_tolerance_is_clamped_and_warned() -> 
         ],
     )
     res = discover_from_timeline(tl, min_clip_sec=1, max_clip_sec=10)
-    expected_warn = f"timestamp_clamped_rounding_overflow:audio_event:spike_tail:{DURATION_ROUNDING_TOLERANCE_MS}ms"
+    expected_warn = f"timestamp_clamped_rounding_overflow:audio_event:spike_tail:{overflow_ms}ms"
     assert expected_warn in res.timeline_warnings
     cand = next(
         c for c in res.candidates if "spike_tail" in {e.evidence_id for e in c.audio_evidence}
@@ -279,6 +283,16 @@ def test_rms_and_ml_audio_evidence_semantics_are_preserved_and_distinguished() -
                 "provider": "ast_classifier",
                 "signal_basis": "ml_classifier",
             },
+            {
+                "event_id": "vad_loudness",
+                "kind": "loudness_spike",
+                "start_ms": 9_200,
+                "end_ms": 9_800,
+                "source_pts_ms": 9_200,
+                "confidence": 0.8,
+                "provider": "vad_provider",
+                "signal_basis": "neural_vad",
+            },
         ],
     )
     res = discover_from_timeline(tl, min_clip_sec=1, max_clip_sec=12)
@@ -303,3 +317,7 @@ def test_rms_and_ml_audio_evidence_semantics_are_preserved_and_distinguished() -
 
     assert by_id["ml_laugh"].category == "humor"
     assert by_id["ml_laugh"].signal_basis == "ml_classifier"
+
+    assert by_id["vad_loudness"].category == "audio_energy_spike"
+    assert by_id["vad_loudness"].signal_basis == "neural_vad"
+    assert "not confirmed surprise" in (by_id["vad_loudness"].details or "")
