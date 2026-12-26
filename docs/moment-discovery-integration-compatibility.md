@@ -1,6 +1,6 @@
 # Moment Discovery contract compatibility report
 
-**Review basis:** Agent 2 branch `agent2-moment-discovery-quality`, HEAD `a49f40baa02cda9892abeafd5d242a0abc7497b5`, against Agent 1 `media_timeline.v1`, Agent 3 `intelligence-assessment.v1` adapter/stage, and Agent 4 rendering/job implementation. Compatibility changes and this report are uncommitted. No shared contracts or other agent files were changed.
+**Review basis:** Agent 2 branch `agent2-moment-discovery-quality`, based on `a49f40baa02cda9892abeafd5d242a0abc7497b5`, against Agent 1 `media_timeline.v1`, Agent 3 `intelligence-assessment.v1` adapter/stage, and Agent 4 rendering/job implementation. Compatibility changes and this report are committed in `502079d`. No shared contracts or other agent files were changed.
 
 ## Recommendation
 
